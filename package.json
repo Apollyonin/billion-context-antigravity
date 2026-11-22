@@ -1,0 +1,19 @@
+{
+  "name": "antigravity-billion-context",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:ui": "node ui/build.mjs",
+    "test": "node tests/smoke-test.mjs && node tests/v1internal-preflight.test.mjs"
+  },
+  "dependencies": {
+    "billion-context": "^0.1.216",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "esbuild": "^0.28.2"
+  }
+}

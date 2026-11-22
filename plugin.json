@@ -1,0 +1,15 @@
+{
+  "name": "billion-context",
+  "displayName": "Billion Context",
+  "version": "1.0.0",
+  "description": "AI-assisted Antigravity port of ranxianglei/billion-context in Official Safe Mode (zero-proxy transcript.jsonl context telemetry, native /compact copy helper), plus an added fork-like Fresh Session Handoff feature.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "查看当前会话的上下文占用率与折叠边界（/acp），并打开 Billion Context 侧边面板",
+    "分析当前会话的 Prompt Cache 统计（/acp-cache）",
+    "打开 Billion Context 侧边面板进行 /compact 复制或类 Fork 新会话交接"
+  ],
+  "author": "Billion Context for Antigravity (powered by ranxianglei/billion-context)",
+  "homepage": "https://github.com/Apollyonin/billion-context-antigravity",
+  "repository": "https://github.com/Apollyonin/billion-context-antigravity"
+}

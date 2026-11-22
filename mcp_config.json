@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "billion-context": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server/mcp-server.mjs"],
+      "env": {
+        "BILI_PLUGIN_ROOT": "${PLUGIN_ROOT}",
+        "BILI_PLUGIN_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

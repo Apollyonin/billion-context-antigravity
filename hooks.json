@@ -1,0 +1,32 @@
+{
+  "billion-context-session": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node hooks/session-hook.mjs",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node hooks/session-hook.mjs",
+        "timeout": 5
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "node hooks/session-hook.mjs",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node hooks/session-hook.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
