@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build:ui": "node ui/build.mjs",
-    "test": "node tests/smoke-test.mjs && node tests/v1internal-preflight.test.mjs"
+    "test": "node tests/smoke-test.mjs && node tests/v1internal-preflight.test.mjs",
+    "pack:release": "node scripts/pack-release.mjs"
   },
   "dependencies": {
     "billion-context": "^0.1.216",
