@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "pluginRoot": ".",
+  "categories": ["context-cache", "monitoring-quota"],
+  "tags": ["context", "compact", "prompt-cache", "handoff", "fork", "mcp-app"],
+  "platforms": ["win32", "darwin", "linux"],
+  "releaseAsset": "billion-context.tar.gz"
+}
