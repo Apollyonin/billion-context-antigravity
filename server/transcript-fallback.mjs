@@ -59,11 +59,19 @@ function normalizeStepType(rawType) {
   return String(rawType || "").replace(/^CORTEX_STEP_TYPE_/, "");
 }
 
+function stripXmlWrappers(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/<CONTEXT_SUMMARY>[\s\S]*?<\/CONTEXT_SUMMARY>/gi, " ")
+    .replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/gi, " ")
+    .replace(/<\/?USER_REQUEST>/gi, " ");
+}
+
 function truncateTitle(rawText, maxLen = 72) {
   if (typeof rawText !== "string") return null;
-  const cleaned = rawText.replace(/\s+/g, " ").trim();
+  const cleaned = stripXmlWrappers(rawText).replace(/\s+/g, " ").trim();
   if (!cleaned) return null;
-  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned;
+  return cleaned.length > maxLen ? `${cleaned.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…` : cleaned;
 }
 
 export function resolvePreferredTranscriptPath(transcriptPath) {
@@ -104,6 +112,33 @@ export function resolveAntigravityBrainRoot(pluginDataDir) {
     }
   }
   return path.join(os.homedir(), ".gemini", "antigravity", "brain");
+}
+
+export function resolveAllAntigravityBrainRoots(pluginDataDir) {
+  const geminiRoot = path.join(os.homedir(), ".gemini");
+  const candidates = [
+    resolveAntigravityBrainRoot(pluginDataDir),
+    path.join(geminiRoot, "antigravity", "brain"),
+    path.join(geminiRoot, "antigravity-cli", "brain"),
+    path.join(geminiRoot, "antigravity-ide", "brain"),
+  ];
+  const out = [];
+  const seen = new Set();
+  for (const dir of candidates) {
+    if (!dir) continue;
+    const norm = path.resolve(dir);
+    const key = process.platform === "win32" ? norm.toLowerCase() : norm;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      if (fs.existsSync(norm) && fs.statSync(norm).isDirectory()) {
+        out.push(norm);
+      }
+    } catch {
+      // ignore inaccessible candidate
+    }
+  }
+  return out;
 }
 
 function parseTranscriptRows(filePath) {
@@ -347,45 +382,55 @@ export function analyzeLocalTranscript(transcriptPath, options = {}) {
 }
 
 export function discoverRecentBrainSessions(options = {}) {
-  const { brainRoot = resolveAntigravityBrainRoot(), limit = 10 } = options;
-  if (!brainRoot || !fs.existsSync(brainRoot)) return [];
+  const { brainRoot = null, pluginDataDir = null, limit = 10 } = options && typeof options === "object" ? options : {};
+  const roots =
+    typeof brainRoot === "string" && brainRoot.trim()
+      ? [path.resolve(brainRoot.trim())].filter((r) => fs.existsSync(r))
+      : resolveAllAntigravityBrainRoots(pluginDataDir);
+  if (roots.length === 0) return [];
 
-  const candidates = [];
-  let entries;
-  try {
-    entries = fs.readdirSync(brainRoot, { withFileTypes: true });
-  } catch {
-    return [];
-  }
+  const byId = new Map();
+  for (const rootDir of roots) {
+    let entries;
+    try {
+      entries = fs.readdirSync(rootDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
 
-  for (const ent of entries) {
-    if (!ent.isDirectory() || ent.isSymbolicLink()) continue;
-    if (!UUID_DIR_RE.test(ent.name)) continue;
-    const logsDir = path.join(brainRoot, ent.name, ".system_generated", "logs");
-    const compactPath = path.join(logsDir, "transcript.jsonl");
-    const fullPath = path.join(logsDir, "transcript_full.jsonl");
-    let chosenPath = null;
-    let chosenStat = null;
-    for (const p of [compactPath, fullPath]) {
-      try {
-        const lst = fs.lstatSync(p);
-        if (lst.isSymbolicLink() || !lst.isFile() || lst.size <= 0) continue;
-        chosenPath = p;
-        chosenStat = lst;
-        break;
-      } catch {
-        // try next
+    for (const ent of entries) {
+      if (!ent.isDirectory() || ent.isSymbolicLink()) continue;
+      if (!UUID_DIR_RE.test(ent.name)) continue;
+      const logsDir = path.join(rootDir, ent.name, ".system_generated", "logs");
+      const compactPath = path.join(logsDir, "transcript.jsonl");
+      const fullPath = path.join(logsDir, "transcript_full.jsonl");
+      let chosenPath = null;
+      let chosenStat = null;
+      for (const p of [compactPath, fullPath]) {
+        try {
+          const lst = fs.lstatSync(p);
+          if (lst.isSymbolicLink() || !lst.isFile() || lst.size <= 0) continue;
+          chosenPath = p;
+          chosenStat = lst;
+          break;
+        } catch {
+          // try next
+        }
+      }
+      if (chosenPath && chosenStat) {
+        const prev = byId.get(ent.name);
+        if (!prev || chosenStat.mtimeMs > prev.updatedAtMs) {
+          byId.set(ent.name, {
+            conversationId: ent.name,
+            transcriptPath: chosenPath,
+            updatedAtMs: chosenStat.mtimeMs,
+          });
+        }
       }
     }
-    if (chosenPath && chosenStat) {
-      candidates.push({
-        conversationId: ent.name,
-        transcriptPath: chosenPath,
-        updatedAtMs: chosenStat.mtimeMs,
-      });
-    }
   }
 
+  const candidates = Array.from(byId.values());
   candidates.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   const capped = candidates.slice(0, Math.max(1, limit));
 
@@ -451,11 +496,7 @@ export function searchLocalTranscript(transcriptPath, query, maxMatches = 15) {
 
 function cleanUserText(raw) {
   if (typeof raw !== "string") return "";
-  let s = raw
-    .replace(/<CONTEXT_SUMMARY>[\s\S]*?<\/CONTEXT_SUMMARY>/gi, " ")
-    .replace(/<\/?USER_REQUEST>/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  let s = stripXmlWrappers(raw).replace(/\s+/g, " ").trim();
   if (/^\/compact\b/i.test(s)) return "";
   return s;
 }

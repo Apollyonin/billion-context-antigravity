@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   DEFAULT_BRIDGE_PORT,
   checkAntigravityModelWindows,
+  detectAntigravityVersion,
 } from "./antigravity-models.mjs";
 
 export { DEFAULT_BRIDGE_PORT };
@@ -703,6 +704,7 @@ export async function getRoutingDiagnostics() {
       recommendedUrl: `${proxyCheck.origin || `http://127.0.0.1:${DEFAULT_LANE_PORT}`}/bili/${targetBridgeOrigin}`,
     },
     activeSession: activeSession.current,
+    antigravityVersion: detectAntigravityVersion(),
     binaries,
     commands: {
       launchDesktopOnce: `powershell -ExecutionPolicy Bypass -File "${path.join(pluginRoot, "scripts", "launch-antigravity.ps1")}"`,

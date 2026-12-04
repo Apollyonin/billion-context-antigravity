@@ -1065,6 +1065,7 @@ container holding the app. Specify either width or maxWidth, and either height o
         <div class="bc-muted" style="margin-bottom:8px;">${b(S("safeComplianceNote"))}</div>
         <div class="bc-list bc-mono">
           <div class="bc-row"><span>Mode</span><span>✓ Official Direct · Zero Proxy</span></div>
+          <div class="bc-row"><span>Antigravity Host</span><span>${(()=>{let a=e.antigravityVersion;return a?.version?a.status==="matched"?`✓ ${b(a.version)} (adapted)`:`⚠ ${b(a.version)} (tested: ${b(a.testedVersion||"44.9.1")})`:`— (tested: ${b(a?.testedVersion||"44.9.1")})`})()}</span></div>
           <div class="bc-row"><span>Proxy Process</span><span>✓ Disabled</span></div>
           <div class="bc-row"><span>Process CLOUD_CODE_URL</span><span>${n.processCloudCodeUrl?`⚠ ${b(n.processCloudCodeUrl)}`:"✓ (unset)"}</span></div>
           <div class="bc-row"><span>User HKCU CLOUD_CODE_URL</span><span>${n.userCloudCodeUrl?`⚠ ${b(n.userCloudCodeUrl)}`:"✓ (unset)"}</span></div>

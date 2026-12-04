@@ -1,15 +1,16 @@
 {
   "name": "antigravity-billion-context",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "scripts": {
     "build:ui": "node ui/build.mjs",
     "test": "node tests/smoke-test.mjs && node tests/v1internal-preflight.test.mjs",
+    "check:compat": "node scripts/check-antigravity-compat.mjs",
     "pack:release": "node scripts/pack-release.mjs"
   },
   "dependencies": {
-    "billion-context": "^0.1.216",
+    "billion-context": "^0.1.218",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.3.6"
   },

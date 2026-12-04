@@ -99,6 +99,20 @@ async function main() {
     if (typeof payload.cwd === "string" && payload.cwd.trim()) {
       sessionUpdate.cwd = payload.cwd.trim();
     }
+    if (typeof payload.lastUserInput === "string" && payload.lastUserInput.trim()) {
+      sessionUpdate.lastUserInput = payload.lastUserInput.replace(/\s+/g, " ").trim().slice(0, 160);
+    }
+    if (hookEventName === "Stop") {
+      if (typeof payload.terminationReason === "string" && payload.terminationReason.trim()) {
+        sessionUpdate.terminationReason = payload.terminationReason.trim();
+      }
+      if (typeof payload.fullyIdle === "boolean") {
+        sessionUpdate.fullyIdle = payload.fullyIdle;
+      }
+      if (typeof payload.continuationActive === "boolean") {
+        sessionUpdate.continuationActive = payload.continuationActive;
+      }
+    }
     writeActiveSession(sessionUpdate);
   } catch {
     // Never fail the agent loop because of hook telemetry write

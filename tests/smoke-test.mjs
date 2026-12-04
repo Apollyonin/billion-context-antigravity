@@ -11,8 +11,11 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(__dirname, "..");
 
-const { analyzeLocalTranscript, buildTranscriptHandoff } = await import(
+const { analyzeLocalTranscript, buildTranscriptHandoff, resolveAllAntigravityBrainRoots } = await import(
   pathToFileURL(path.join(pluginRoot, "server", "transcript-fallback.mjs")).href
+);
+const { detectAntigravityVersion } = await import(
+  pathToFileURL(path.join(pluginRoot, "server", "antigravity-models.mjs")).href
 );
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bili-agy-test-"));
@@ -82,12 +85,15 @@ try {
               conversationId: testConvId,
               hookEventName: ev,
               terminationReason: "NO_TOOL_CALL",
+              fullyIdle: true,
+              continuationActive: false,
             }
           : {
               conversationId: testConvId,
               workspacePaths: [pluginRoot],
               transcriptPath: sampleTranscript,
               modelName: "gemini-4-neon-xhigh",
+              lastUserInput: "Analyze ALPHA_BETA_GAMMA",
               hookEventName: ev,
               cwd: pluginRoot,
             }
@@ -107,6 +113,10 @@ try {
   // Stop omitted transcriptPath & modelName; ensure earlier hook fields were NOT clobbered
   assert.equal(activeSession.current.transcriptPath, sampleTranscript);
   assert.equal(activeSession.current.modelName, "gemini-4-neon-xhigh");
+  assert.equal(activeSession.current.terminationReason, "NO_TOOL_CALL");
+  assert.equal(activeSession.current.fullyIdle, true);
+  assert.equal(activeSession.current.continuationActive, false);
+  assert.equal(activeSession.current.lastUserInput, "Analyze ALPHA_BETA_GAMMA");
 
   // 2b. Verify official PLANNER_RESPONSE token telemetry & CHECKPOINT compaction handling
   console.log("[test] 2b. Testing official transcript telemetry & CHECKPOINT boundary...");
@@ -121,7 +131,7 @@ try {
         step_index: 0,
         type: "USER_INPUT",
         created_at: "2026-11-22T02:00:00Z",
-        content: "Initial prompt before checkpoint",
+        content: "<USER_REQUEST>\nInitial prompt before checkpoint\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-04T02:00:00-05:00.\n</ADDITIONAL_METADATA>",
       }),
       JSON.stringify({
         step_index: 1,
@@ -164,6 +174,7 @@ try {
   assert.equal(officialStats.usedPct, 50);
   assert.equal(officialStats.compactions, 1);
   assert.equal(officialStats.latestCacheHitPct, Number(((244000 / 256000) * 100).toFixed(1)));
+  assert.equal(officialStats.title, "Initial prompt before checkpoint");
   // Pre-checkpoint step 1 must NOT inflate post-checkpoint text breakdown
   assert.ok(officialStats.breakdown.textTokens < 50, "Pre-checkpoint content should be excluded from active breakdown");
 
@@ -172,7 +183,11 @@ try {
   assert.equal(hoNormal.ok, true);
   assert.equal(hoExtreme.ok, true);
   assert.ok(hoNormal.prompt.includes("Post-compaction turn"));
+  assert.ok(!hoNormal.prompt.includes("<ADDITIONAL_METADATA>"));
   assert.ok(hoExtreme.prompt.length <= hoNormal.prompt.length);
+  const av = detectAntigravityVersion();
+  assert.equal(av.testedVersion, "44.9.1");
+  assert.ok(Array.isArray(resolveAllAntigravityBrainRoots(tmpData)));
   console.log("[test]    Official transcript telemetry & handoff builder OK!");
 
   // 3. Check MCP server over stdio JSON-RPC

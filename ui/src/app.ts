@@ -1134,6 +1134,12 @@ function renderSetupTab(): string {
         <div class="bc-muted" style="margin-bottom:8px;">${esc(t("safeComplianceNote"))}</div>
         <div class="bc-list bc-mono">
           <div class="bc-row"><span>Mode</span><span>✓ Official Direct · Zero Proxy</span></div>
+          <div class="bc-row"><span>Antigravity Host</span><span>${(() => {
+            const av = d.antigravityVersion;
+            if (!av?.version) return `— (tested: ${esc(av?.testedVersion || "44.9.1")})`;
+            if (av.status === "matched") return `✓ ${esc(av.version)} (adapted)`;
+            return `⚠ ${esc(av.version)} (tested: ${esc(av.testedVersion || "44.9.1")})`;
+          })()}</span></div>
           <div class="bc-row"><span>Proxy Process</span><span>✓ Disabled</span></div>
           <div class="bc-row"><span>Process CLOUD_CODE_URL</span><span>${r.processCloudCodeUrl ? `⚠ ${esc(r.processCloudCodeUrl)}` : "✓ (unset)"}</span></div>
           <div class="bc-row"><span>User HKCU CLOUD_CODE_URL</span><span>${r.userCloudCodeUrl ? `⚠ ${esc(r.userCloudCodeUrl)}` : "✓ (unset)"}</span></div>

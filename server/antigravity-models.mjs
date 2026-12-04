@@ -6,6 +6,76 @@ import { fileURLToPath } from "node:url";
 export const DEFAULT_BRIDGE_PORT = 18797;
 export const DEFAULT_UPSTREAM_URL = "https://daily-cloudcode-pa.googleapis.com";
 export const GEMINI_1M_WINDOW = 1_048_576;
+export const TESTED_ANTIGRAVITY_VERSION = "44.9.1";
+
+function parseSemverTuple(ver) {
+  const m = /^\s*v?(\d+)\.(\d+)\.(\d+)/.exec(String(ver || ""));
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function compareSemverTuples(a, b) {
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+/**
+ * Detect installed Antigravity host version and compare it against TESTED_ANTIGRAVITY_VERSION.
+ */
+export function detectAntigravityVersion() {
+  const candidates = [];
+  if (process.platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    candidates.push(
+      path.join(localAppData, "Programs", "Antigravity", "version"),
+      path.join(localAppData, "antigravity", "version")
+    );
+  } else if (process.platform === "darwin") {
+    candidates.push("/Applications/Antigravity.app/Contents/Resources/version");
+  } else {
+    candidates.push(
+      "/usr/share/antigravity/version",
+      "/opt/Antigravity/version",
+      path.join(os.homedir(), ".local", "share", "antigravity", "version")
+    );
+  }
+
+  let version = null;
+  let versionFile = null;
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, "utf8").trim();
+        if (raw) {
+          version = raw;
+          versionFile = filePath;
+          break;
+        }
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+
+  let status = "unknown";
+  if (version) {
+    const cur = parseSemverTuple(version);
+    const tested = parseSemverTuple(TESTED_ANTIGRAVITY_VERSION);
+    if (cur && tested) {
+      const cmp = compareSemverTuples(cur, tested);
+      status = cmp === 0 ? "matched" : cmp > 0 ? "newer" : "older";
+    }
+  }
+
+  return {
+    version,
+    versionFile,
+    testedVersion: TESTED_ANTIGRAVITY_VERSION,
+    status,
+  };
+}
 
 export const DEFAULT_ANTIGRAVITY_MODELS = {
   "gemini-4-neon": { context: GEMINI_1M_WINDOW },
@@ -61,7 +131,7 @@ export function resolveModelContextLimits(modelId) {
       windowSource: "antigravity-session-catalog",
     };
   }
-  if (/^claude-(?:opus|sonnet)-(?:4[.-]6|5[.-]5)/i.test(normalizedId)) {
+  if (/^claude-(?:opus|sonnet)-(?:4[.-][6-9]|5[.-]\d+)/i.test(normalizedId)) {
     return {
       modelId: raw,
       normalizedId,

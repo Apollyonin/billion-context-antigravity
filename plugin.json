@@ -1,7 +1,7 @@
 {
   "name": "billion-context",
   "displayName": "Billion Context",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "AI-assisted Antigravity port of ranxianglei/billion-context in Official Safe Mode (zero-proxy transcript.jsonl context telemetry, native /compact copy helper), plus an added fork-like Fresh Session Handoff feature.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

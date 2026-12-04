@@ -11,7 +11,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { BiliClient, compactSessionDetail } from "./bili-client.mjs";
-import { resolveModelContextLimits } from "./antigravity-models.mjs";
+import { detectAntigravityVersion, resolveModelContextLimits } from "./antigravity-models.mjs";
 import {
   discoverProxyOrigin,
   ensureProxyRunning,
@@ -28,12 +28,13 @@ import {
   analyzeLocalTranscript,
   buildTranscriptHandoff,
   discoverRecentBrainSessions,
+  resolveAllAntigravityBrainRoots,
   resolveAntigravityBrainRoot,
   searchLocalTranscript,
 } from "./transcript-fallback.mjs";
 
 const APP_URI = "ui://billion-context/dashboard.html";
-const SERVER_INFO = { name: "billion-context", version: "1.0.0" };
+const SERVER_INFO = { name: "billion-context", version: "1.0.1" };
 const SAFE_OFFICIAL_MODE = process.env.BILI_ENABLE_LEGACY_PROXY !== "1";
 
 const META_INLINE = {
@@ -393,16 +394,25 @@ async function getClient({ autoStart = false } = {}) {
   return { client: null, origin: null, reachable: false };
 }
 
-function resolveBrainTranscriptPath(brainRoot, cid) {
-  if (!brainRoot || !cid || !/^[0-9a-zA-Z_-]+$/.test(cid)) return null;
-  const logsDir = path.join(brainRoot, cid, ".system_generated", "logs");
-  for (const name of ["transcript.jsonl", "transcript_full.jsonl"]) {
-    const p = path.join(logsDir, name);
-    try {
-      const st = fs.statSync(p);
-      if (st.isFile() && st.size > 0) return p;
-    } catch {
-      // try next
+function resolveBrainTranscriptPath(brainRoot, cid, pluginDataDir) {
+  if (!cid || !/^[0-9a-zA-Z_-]+$/.test(cid)) return null;
+  const roots = [
+    ...(brainRoot ? [brainRoot] : []),
+    ...resolveAllAntigravityBrainRoots(pluginDataDir),
+  ];
+  const seen = new Set();
+  for (const rootDir of roots) {
+    if (!rootDir || seen.has(rootDir)) continue;
+    seen.add(rootDir);
+    const logsDir = path.join(rootDir, cid, ".system_generated", "logs");
+    for (const name of ["transcript.jsonl", "transcript_full.jsonl"]) {
+      const p = path.join(logsDir, name);
+      try {
+        const st = fs.statSync(p);
+        if (st.isFile() && st.size > 0) return p;
+      } catch {
+        // try next
+      }
     }
   }
   return null;
@@ -414,14 +424,14 @@ function isPathInsideDir(parentDir, targetPath) {
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
-function pickTranscriptForConversation(activeState, conversationId, brainRoot, recentConversations = []) {
+function pickTranscriptForConversation(activeState, conversationId, brainRoot, recentConversations = [], pluginDataDir = null) {
   if (conversationId) {
     const fromRecent = activeState.recent?.[conversationId];
     if (fromRecent?.transcriptPath && fs.existsSync(fromRecent.transcriptPath)) {
       return fromRecent;
     }
     const brainItem = recentConversations.find((r) => r.conversationId === conversationId);
-    const brainPath = brainItem?.transcriptPath || resolveBrainTranscriptPath(brainRoot, conversationId);
+    const brainPath = brainItem?.transcriptPath || resolveBrainTranscriptPath(brainRoot, conversationId, pluginDataDir);
     if (brainPath) {
       return {
         conversationId,
@@ -557,6 +567,7 @@ function buildSafeModeDiagnostics() {
     nodeVersion: process.version,
     nodeSupported: true,
     officialSafeMode: true,
+    antigravityVersion: detectAntigravityVersion(),
     proxy: { reachable: false, origin: null, source: "disabled-official-safe-mode" },
     routing: {
       wireRoutingActive: false,
@@ -576,9 +587,10 @@ async function buildDashboardPayload(args = {}) {
   const requestedSid = typeof args.sessionId === "string" && args.sessionId.trim() ? args.sessionId.trim() : null;
   const allowFallbackLatest = args.allowFallbackLatest === true;
 
-  const brainRoot = resolveAntigravityBrainRoot(getPluginDataDir());
-  const recentConversations = discoverRecentBrainSessions({ brainRoot, limit: 10 });
-  const sessionHookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations);
+  const pluginDataDir = getPluginDataDir();
+  const brainRoot = resolveAntigravityBrainRoot(pluginDataDir);
+  const recentConversations = discoverRecentBrainSessions({ pluginDataDir, limit: 10 });
+  const sessionHookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations, pluginDataDir);
   const requestedCid = explicitCid || sessionHookInfo?.conversationId || null;
 
   const localTranscript = sessionHookInfo?.transcriptPath
@@ -844,11 +856,12 @@ async function handleToolCall(name, args = {}) {
     case "acp_cache": {
       if (SAFE_OFFICIAL_MODE) {
         const activeState = readActiveSession();
-        const brainRoot = resolveAntigravityBrainRoot(getPluginDataDir());
-        const recentConversations = discoverRecentBrainSessions({ brainRoot, limit: 6 });
+        const pluginDataDir = getPluginDataDir();
+        const brainRoot = resolveAntigravityBrainRoot(pluginDataDir);
+        const recentConversations = discoverRecentBrainSessions({ pluginDataDir, limit: 6 });
         const explicitCid =
           typeof args.conversationId === "string" && args.conversationId.trim() ? args.conversationId.trim() : null;
-        const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations);
+        const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations, pluginDataDir);
         const cid = explicitCid || hookInfo?.conversationId || null;
         const lt = hookInfo?.transcriptPath
           ? analyzeLocalTranscript(hookInfo.transcriptPath, { fallbackModel: hookInfo?.modelName || null })
@@ -948,8 +961,8 @@ async function handleToolCall(name, args = {}) {
     case "acp_sessions": {
       if (SAFE_OFFICIAL_MODE) {
         const limit = Math.min(Math.max(Number(args.limit) || 25, 1), 100);
-        const brainRoot = resolveAntigravityBrainRoot(getPluginDataDir());
-        const rawList = discoverRecentBrainSessions({ brainRoot, limit });
+        const pluginDataDir = getPluginDataDir();
+        const rawList = discoverRecentBrainSessions({ pluginDataDir, limit });
         const q = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
         const sessions = q
           ? rawList.filter((s) =>
@@ -1118,10 +1131,11 @@ async function handleToolCall(name, args = {}) {
       const query = String(args.query || "").trim();
       const limit = Math.min(Math.max(Number(args.limit) || 15, 1), 50);
       const activeState = readActiveSession();
-      const brainRoot = resolveAntigravityBrainRoot(getPluginDataDir());
-      const recentConversations = discoverRecentBrainSessions({ brainRoot, limit: 6 });
+      const pluginDataDir = getPluginDataDir();
+      const brainRoot = resolveAntigravityBrainRoot(pluginDataDir);
+      const recentConversations = discoverRecentBrainSessions({ pluginDataDir, limit: 6 });
       const explicitCid = typeof args.conversationId === "string" && args.conversationId.trim() ? args.conversationId.trim() : null;
-      const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations);
+      const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations, pluginDataDir);
       const cid = explicitCid || hookInfo?.conversationId || null;
 
       const { client, origin, reachable } = await getClient({ autoStart: false });
@@ -1374,11 +1388,12 @@ async function handleToolCall(name, args = {}) {
       const mode = args.mode === "extreme" ? "extreme" : "normal";
       const reqLang = args.lang === "en" ? "en" : "zh";
       const activeState = readActiveSession();
-      const brainRoot = resolveAntigravityBrainRoot(getPluginDataDir());
-      const recentConversations = discoverRecentBrainSessions({ brainRoot, limit: 6 });
+      const pluginDataDir = getPluginDataDir();
+      const brainRoot = resolveAntigravityBrainRoot(pluginDataDir);
+      const recentConversations = discoverRecentBrainSessions({ pluginDataDir, limit: 6 });
       const explicitCid =
         typeof args.conversationId === "string" && args.conversationId.trim() ? args.conversationId.trim() : null;
-      const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations);
+      const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations, pluginDataDir);
       const cid = explicitCid || hookInfo?.conversationId || null;
 
       if (SAFE_OFFICIAL_MODE) {
@@ -1464,11 +1479,12 @@ async function handleToolCall(name, args = {}) {
       const mode = args.mode === "extreme" ? "extreme" : "normal";
       const reqLang = args.lang === "en" ? "en" : "zh";
       const activeState = readActiveSession();
-      const brainRoot = resolveAntigravityBrainRoot(getPluginDataDir());
-      const recentConversations = discoverRecentBrainSessions({ brainRoot, limit: 6 });
+      const pluginDataDir = getPluginDataDir();
+      const brainRoot = resolveAntigravityBrainRoot(pluginDataDir);
+      const recentConversations = discoverRecentBrainSessions({ pluginDataDir, limit: 6 });
       const explicitCid =
         typeof args.conversationId === "string" && args.conversationId.trim() ? args.conversationId.trim() : null;
-      const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations);
+      const hookInfo = pickTranscriptForConversation(activeState, explicitCid, brainRoot, recentConversations, pluginDataDir);
       const cid = explicitCid || hookInfo?.conversationId || null;
       const res = buildTranscriptHandoff(hookInfo?.transcriptPath, {
         mode,
